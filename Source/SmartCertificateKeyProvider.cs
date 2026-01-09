@@ -27,11 +27,25 @@
                 var myStore = new X509Store(StoreName.My, StoreLocation.CurrentUser);
                 myStore.Open(OpenFlags.ReadOnly);
 
-                var certificates = myStore.Certificates.Cast<X509Certificate2>()
-                                          .Where(c => c.HasPrivateKey)
-                                          .ToArray();
+                X509Certificate2[] certificates = myStore.Certificates.Cast<X509Certificate2>()
+                                                        .Where(c => c.HasPrivateKey)
+                                                        .ToArray();
 
-                myStore.Close();
+                if (System.IO.File.Exists("X509_thumbprint.txt"))
+                {
+                    System.IO.StreamReader file = new System.IO.StreamReader(@"X509_thumbprint.txt");
+                    string thumbprint = file.ReadLine();
+                    file.Close();
+                    X509Certificate2Collection matching_certificates = myStore.Certificates.Find(X509FindType.FindByThumbprint, thumbprint, true);
+                    certificates = matching_certificates.Cast<X509Certificate2>().ToArray();
+                }
+                else
+                {
+                    System.IO.StreamWriter file = new System.IO.StreamWriter(@"X509_thumbprint.txt");
+                    file.Close();
+                }
+
+                    myStore.Close();
 
                 return certificates;
             }
@@ -109,12 +123,12 @@
             {
                 try
                 {
-                    if (certificate.PrivateKey is RSA rsa)
+		    using (RSACng rsaCng = certificate.GetRSAPrivateKey() as RSACng)
                     {
                         CertificateCache.StoreCachedValue(keyProviderQueryContext.DatabasePath, certificate.Thumbprint);
 
                         // Using HashAlgorithmName.SHA1 for backward compatibility
-                        return rsa.SignData(DataToSign, HashAlgorithmName.SHA1, RSASignaturePadding.Pkcs1); // DO NOT CHANGE THIS!!!!;
+                        return rsaCng.SignData(DataToSign, HashAlgorithmName.SHA1, RSASignaturePadding.Pkcs1); // DO NOT CHANGE THIS!!!!;
                     }
                 }
                 catch (Exception ex)
